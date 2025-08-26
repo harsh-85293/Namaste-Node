@@ -52,6 +52,49 @@ userRouter.get("/user/connections", userAuth, async(req, res) => {
     }
 })
 
+userRouter.get("/feed", userAuth, async(req, res) => {
+    try {
+        //User should not see his own card
+        //User should not see those cards which he has ignored
+        //User should not see the card if he has already sent the connection request
+        //User should not see cards of his own connections
+        
+        const loggedinUser = req.user;
+
+        const pagenumber = parseInt(req.query.page) || 1;
+        let limit = parseInt(req.query.limit) || 10
+        limit = limit > 50 ? 50 : limit//sanitize the limit
+        const skip = (pagenumber - 1)*limit
+        
+        //Find all connection requests(send + recieved)
+        const connectionRequests = await connectionRequest.find({
+            $or : [
+                {fromUserId : loggedinUser._id},
+                {toUserId : loggedinUser._id},
+            ]
+        }).select("fromUserId toUserId")
+
+        const hiddenuserfromfeed = new Set();
+        connectionRequests.forEach( req=> {
+            hiddenuserfromfeed.add(req.fromUserId.toString());
+            hiddenuserfromfeed.add(req.toUserId.toString());
+        })
+        console.log(hiddenuserfromfeed);
+        
+        const users = await User.find({
+        $and : [
+                {_id : { $nin : Array.from(hiddenuserfromfeed)}, }, 
+                {_id : { $ne : loggedinUser}}
+                ] 
+        }).select(usersafedata).skip(skip).limit(limit)
+
+        res.send(users)
+    } 
+    catch (err) {
+        res.status(400).json({message : err.message})
+    }
+})
+
 module.exports = userRouter
 
 
